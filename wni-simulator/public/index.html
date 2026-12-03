@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WNI Simulator +62</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: papan persegi 9x9 (32 petak) di kiri, panel warga + catatan di kanan; menumpuk di HP. */
+:root {
+  --bg: #e6ece8;
+  --surface: #ffffff;
+  --surface-2: #f3f6f4;
+  --tile: #fbfcf8;
+  --ink: #18222b;
+  --muted: #5b6a72;
+  --line: #c3cfc9;
+  --felt: #0f5f4e;
+  --felt-2: #0b4c3e;
+  --felt-ink: #f3f7ef;
+  --accent: #d7263d;
+  --accent-ink: #ffffff;
+  --gold: #f2a900;
+  --good: #1b9a59;
+  --bad: #c9302c;
+  --shadow: 0 1px 2px rgba(16, 40, 34, .08), 0 8px 24px rgba(16, 40, 34, .08);
+  --font-display: 'Bungee', 'Arial Black', Impact, system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1513; --surface: #16211e; --surface-2: #1c2926; --tile: #1e2b28; --ink: #e9f0ec; --muted: #9aaba5;
+    --line: #2d3d39; --felt: #0c4a3d; --felt-2: #083a30; --felt-ink: #eef5ec; --accent: #ef4359; --accent-ink: #ffffff;
+    --gold: #f6b81f; --good: #38c27a; --bad: #f05a55; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1513; --surface: #16211e; --surface-2: #1c2926; --tile: #1e2b28; --ink: #e9f0ec; --muted: #9aaba5;
+  --line: #2d3d39; --felt: #0c4a3d; --felt-2: #083a30; --felt-ink: #eef5ec; --accent: #ef4359; --accent-ink: #ffffff;
+  --gold: #f6b81f; --good: #38c27a; --bad: #f05a55; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  min-height: 100vh; -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, .tile:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.app { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px 32px; }
+
+/* ---------- top bar ---------- */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1320px; margin: 0 auto 12px; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.brand b { font-family: var(--font-display); font-weight: 400; font-size: 20px; letter-spacing: .5px; }
+.brand b span { color: var(--accent); }
+.brand small { color: var(--muted); font-weight: 600; }
+.top-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip code { font-family: var(--font-display); font-size: 13px; letter-spacing: 1px; }
+
+/* ---------- buttons ---------- */
+.btn { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 9px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; transition: transform .08s, background .15s, opacity .15s; line-height: 1.2; }
+.btn:hover { background: var(--surface-2); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.06); background: var(--accent); }
+.btn.gold { background: var(--gold); border-color: var(--gold); color: #241a00; }
+.btn.ghost { background: transparent; }
+.btn.sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+.btn.block { width: 100%; }
+
+/* ---------- home ---------- */
+.screen[hidden] { display: none !important; }
+.home { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.hero { padding: 26px 24px; border-radius: 18px; background: var(--felt); color: var(--felt-ink); position: relative; overflow: hidden; min-width: 0; }
+.hero::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 240px; height: 240px; border-radius: 50%; border: 26px solid rgba(255,255,255,.06); }
+.hero h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(30px, 6vw, 52px); line-height: 1; margin: 0 0 6px; text-wrap: balance; }
+.hero h1 em { font-style: normal; color: var(--gold); }
+.hero .tag { font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 12px; opacity: .8; }
+.hero p { max-width: 46ch; opacity: .92; }
+.hero ul { padding-left: 18px; margin: 10px 0 0; display: grid; gap: 4px; }
+.flag { display: inline-block; width: 26px; height: 16px; border-radius: 2px; background: linear-gradient(#e2283b 50%, #fff 50%); vertical-align: middle; margin-right: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); min-width: 0; }
+.card h2 { margin: 0 0 12px; font-size: 16px; }
+.field { display: grid; gap: 6px; margin-bottom: 14px; }
+.field label { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+.input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; }
+.input.code { font-family: var(--font-display); letter-spacing: 3px; text-transform: uppercase; font-size: 16px; }
+.avatars { display: flex; flex-wrap: wrap; gap: 6px; }
+.avatars button { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface-2); font-size: 22px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.avatars button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > .input { flex: 1 1 140px; min-width: 0; }
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; font-weight: 700; margin: 14px 0; text-transform: uppercase; letter-spacing: 1px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+.note.warn { color: var(--bad); }
+
+/* ---------- lobby ---------- */
+.lobby { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+.codebox { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px; border-radius: 14px; background: var(--felt); color: var(--felt-ink); }
+.codebox .lbl { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; opacity: .8; }
+.codebox .code { font-family: var(--font-display); font-size: clamp(28px, 7vw, 40px); letter-spacing: 6px; line-height: 1.1; }
+.codebox .btn { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: var(--felt-ink); }
+.slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.slot { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-height: 58px; }
+.slot.empty { border-style: dashed; color: var(--muted); background: transparent; }
+.slot .nm { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--surface); border: 3px solid var(--pc, var(--line)); flex: none; }
+.tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.tagx { font-size: 10px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.tagx.host { background: var(--gold); border-color: var(--gold); color: #241a00; }
+.tagx.me { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tagx.off { color: var(--bad); }
+.tagx.jail { background: #3a3f46; color: #fff; border-color: #3a3f46; }
+.tagx.dead { background: var(--bad); color: #fff; border-color: var(--bad); }
+.tagx.ok { color: var(--good); }
+
+/* ---------- game layout ---------- */
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; max-width: 1320px; margin: 0 auto; align-items: start; }
+.boardwrap { width: min(100%, calc(100vh - 84px)); width: min(100%, calc(100dvh - 84px)); min-width: 300px; justify-self: center; container-type: inline-size; }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; box-shadow: var(--shadow); min-width: 0; }
+.panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); }
+@media (max-width: 960px) {
+  .game { grid-template-columns: minmax(0, 1fr); }
+  .boardwrap { width: 100%; min-width: 0; }
+  .home { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- board ---------- */
+.board {
+  width: 100%; aspect-ratio: 1; display: grid; gap: 0.25cqw; padding: 0.25cqw;
+  grid-template-columns: 1.45fr repeat(7, 1fr) 1.45fr; grid-template-rows: 1.45fr repeat(7, 1fr) 1.45fr;
+  background: var(--line); border-radius: 1.6cqw; box-shadow: var(--shadow); position: relative;
+  font-size: max(6.5px, 1.12cqw);
+}
+.tile { background: var(--tile); position: relative; display: flex; overflow: hidden; cursor: pointer; min-width: 0; min-height: 0; border-radius: 0.5cqw; transition: background .2s; }
+.tile:hover { background: var(--surface-2); }
+.tile.side-b { flex-direction: column; }
+.tile.side-t { flex-direction: column-reverse; }
+.tile.side-l { flex-direction: row-reverse; }
+.tile.side-r { flex-direction: row; }
+.band { flex: none; background: var(--gc, transparent); }
+.side-b .band, .side-t .band { height: 20%; }
+.side-l .band, .side-r .band { width: 20%; }
+.tbody { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; padding: 0.35cqw 0.25cqw; gap: 0.2cqw; }
+.tname { font-weight: 800; line-height: 1.05; font-size: 1em; overflow-wrap: anywhere; hyphens: auto; }
+.tmeta { font-size: .88em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 0.3cqw; }
+.ticon { font-size: 2.3cqw; line-height: 1; }
+.owndot { width: 1.1cqw; height: 1.1cqw; min-width: 5px; min-height: 5px; border-radius: 50%; background: var(--own); box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.tile.owned::after { content: ""; position: absolute; inset: 0; border: 0.35cqw solid var(--own); border-radius: inherit; pointer-events: none; opacity: .9; }
+.bld { display: flex; gap: 0.2cqw; align-items: center; min-height: 1cqw; }
+.house { width: 1cqw; height: 1cqw; min-width: 4px; min-height: 4px; background: var(--good); border-radius: 1px; clip-path: polygon(50% 0, 100% 45%, 100% 100%, 0 100%, 0 45%); }
+.apt { font-size: .78em; font-weight: 800; padding: 0 0.4cqw; border-radius: 0.4cqw; background: var(--accent); color: #fff; }
+.corner { flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0.6cqw; gap: 0.3cqw; }
+.corner .cname { font-family: var(--font-display); font-size: 1.85cqw; line-height: 1; }
+.corner .csub { font-size: .85em; font-weight: 700; color: var(--muted); line-height: 1.1; }
+.corner .ticon { font-size: 3.6cqw; }
+.corner.start { background: color-mix(in srgb, var(--accent) 12%, var(--tile)); }
+.corner.start .cname { color: var(--accent); }
+.pawns { position: absolute; left: 0; right: 0; bottom: 0.3cqw; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.15cqw; pointer-events: none; z-index: 2; }
+.pawn { width: 3.1cqw; height: 3.1cqw; min-width: 13px; min-height: 13px; border-radius: 50%; display: grid; place-items: center; font-size: 1.9cqw; background: var(--surface); border: 0.35cqw solid var(--pc); box-shadow: 0 2px 4px rgba(0,0,0,.3); line-height: 1; }
+.pawn.active { box-shadow: 0 0 0 0.35cqw color-mix(in srgb, var(--pc) 45%, transparent), 0 2px 4px rgba(0,0,0,.3); }
+.pawn.hop { animation: hop .22s ease-out; }
+@keyframes hop { 0% { transform: translateY(0) scale(1); } 45% { transform: translateY(-45%) scale(1.12); } 100% { transform: translateY(0) scale(1); } }
+.tile.flash { animation: flash .9s ease-out; }
+@keyframes flash { 0% { background: color-mix(in srgb, var(--gold) 55%, var(--tile)); } 100% { background: var(--tile); } }
+
+/* ---------- center ---------- */
+.center {
+  grid-row: 2 / 9; grid-column: 2 / 9; background: var(--felt); color: var(--felt-ink); border-radius: 1cqw;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 1.6cqw; gap: 1.2cqw;
+  position: relative; overflow: hidden; font-size: max(10px, 1.55cqw); min-width: 0; min-height: 0;
+}
+.center::before { content: "WNI SIMULATOR"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-28deg); font-family: var(--font-display); font-size: 8.5cqw; white-space: nowrap; color: rgba(255,255,255,.045); pointer-events: none; }
+.c-top { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 1cqw; position: relative; }
+.c-top .round { font-weight: 800; letter-spacing: 1px; text-transform: uppercase; font-size: .82em; opacity: .85; }
+.c-tools { display: flex; gap: 0.8cqw; }
+.ibtn { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); color: var(--felt-ink); border-radius: 0.9cqw; padding: 0.5cqw 1cqw; font-weight: 700; font-size: .82em; cursor: pointer; min-height: 24px; }
+.ibtn:hover { background: rgba(255,255,255,.2); }
+.c-mid { display: flex; flex-direction: column; align-items: center; gap: 1.1cqw; width: 100%; position: relative; }
+.turnbox { display: flex; align-items: center; gap: 1cqw; background: rgba(0,0,0,.18); padding: 0.7cqw 1.4cqw 0.7cqw 0.7cqw; border-radius: 999px; max-width: 100%; }
+.turnbox .av { width: 4.4cqw; height: 4.4cqw; min-width: 24px; min-height: 24px; font-size: 2.6cqw; color: var(--ink); }
+.turnbox .tt { min-width: 0; }
+.turnbox .tt b { display: block; font-size: 1.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turnbox .tt small { opacity: .8; font-size: .8em; }
+.dice { display: flex; gap: 1.6cqw; }
+.die { width: max(30px, 7.2cqw); height: max(30px, 7.2cqw); background: #fffdf6; border-radius: 1.3cqw; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; box-shadow: inset 0 -0.4cqw 0 rgba(0,0,0,.15), 0 0.5cqw 1cqw rgba(0,0,0,.3); }
+.die i { width: 70%; height: 70%; margin: auto; border-radius: 50%; background: transparent; }
+.die i.on { background: #1d1d1d; }
+.die.red i.on { background: var(--accent); }
+.die.rolling { animation: shake .55s ease-in-out; }
+.die[hidden] { display: none; }
+@keyframes shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-18deg) translateY(-6%); } 40% { transform: rotate(14deg) translateY(4%); } 60% { transform: rotate(-10deg); } 80% { transform: rotate(6deg); } }
+.actions { display: flex; flex-direction: column; align-items: center; gap: 0.9cqw; width: 100%; max-width: 46cqw; text-align: center; }
+.actions .msg { font-weight: 600; text-wrap: balance; }
+.actions .msg strong { color: var(--gold); }
+.actions .btnrow { display: flex; gap: 0.9cqw; flex-wrap: wrap; justify-content: center; width: 100%; }
+.actions .btn { font-size: max(11px, 1.5cqw); padding: max(7px, 1cqw) max(10px, 1.6cqw); border-radius: max(8px, 1cqw); }
+.actions .btn.big { font-family: var(--font-display); font-weight: 400; letter-spacing: 1px; font-size: max(13px, 2.1cqw); padding: max(9px, 1.3cqw) max(16px, 3cqw); }
+.actions .btn:not(.primary):not(.gold) { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.28); color: var(--felt-ink); }
+.wait { opacity: .85; font-style: italic; }
+.ticker { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 0.3cqw; position: relative; }
+.ticker li { font-size: .8em; background: rgba(0,0,0,.18); padding: 0.4cqw 1cqw; border-radius: 0.7cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker li:first-child { background: rgba(0,0,0,.3); font-weight: 600; }
+@container (max-width: 520px) { .ticker li:nth-child(n+3) { display: none; } }
+
+/* ---------- side panels ---------- */
+.plist { display: grid; gap: 8px; }
+.pcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+.pcard.turn { border-color: var(--pc); box-shadow: inset 4px 0 0 var(--pc); }
+.pcard.dead { opacity: .55; }
+.pcard .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .cash { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.pcard .sub { grid-column: 2 / 4; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.pcard .av { grid-row: 1 / 3; }
+.loglist { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; display: grid; gap: 2px; font-size: 12.5px; }
+.loglist li { padding: 5px 8px; border-left: 3px solid var(--line); border-radius: 0 6px 6px 0; }
+.loglist li.good { border-color: var(--good); }
+.loglist li.bad { border-color: var(--bad); }
+.loglist li.buy { border-color: var(--gold); }
+.loglist li.win { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); font-weight: 700; }
+.loglist li.roll { color: var(--muted); }
+@media (max-width: 960px) { .side { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } }
+
+/* ---------- modal ---------- */
+.modal { position: fixed; inset: 0; background: rgba(8, 20, 17, .55); display: grid; place-items: center; z-index: 50; padding: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sheet { background: var(--surface); color: var(--ink); border-radius: 18px; width: min(460px, 100%); max-height: min(86vh, 760px); overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.35); position: relative; }
+.sheet .sh-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; gap: 12px; }
+.sheet .sh-head h2 { margin: 0; font-size: 18px; line-height: 1.2; flex: 1; text-wrap: balance; }
+.sheet .sh-head .gband { width: 8px; align-self: stretch; border-radius: 4px; background: var(--gc, var(--line)); }
+.sheet .sh-body { padding: 14px 18px 18px; }
+.x { background: var(--surface-2); border: 1px solid var(--line); border-radius: 50%; width: 32px; height: 32px; cursor: pointer; font-weight: 800; flex: none; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 700; text-align: right; }
+.kv .hl { color: var(--accent); }
+.renttbl { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.renttbl td { padding: 5px 4px; border-top: 1px solid var(--line); }
+.renttbl td:last-child { text-align: right; font-weight: 700; }
+.renttbl tr.cur td { background: color-mix(in srgb, var(--gold) 20%, transparent); }
+.rules h4 { margin: 14px 0 4px; font-size: 14px; }
+.rules ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.buildlist { display: grid; gap: 8px; }
+.bitem { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.bitem .gb { align-self: stretch; border-radius: 4px; background: var(--gc); }
+.bitem small { color: var(--muted); display: block; font-variant-numeric: tabular-nums; }
+
+/* ---------- card popup ---------- */
+.cardpop { position: fixed; inset: 0; display: grid; place-items: center; z-index: 60; background: rgba(8, 20, 17, .35); padding: 16px; }
+.gcard { width: min(320px, 100%); border-radius: 18px; padding: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.4); border: 3px solid var(--cc); animation: flip .45s cubic-bezier(.2,.9,.3,1.2); position: relative; overflow: hidden; cursor: pointer; }
+.gcard::before { content: ""; position: absolute; inset: 0 0 auto; height: 64px; background: var(--cc); }
+.gcard .gc-title { position: relative; color: #fff; font-family: var(--font-display); font-size: 18px; letter-spacing: .5px; min-height: 46px; display: flex; align-items: center; }
+.gcard .gc-who { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 18px; text-transform: uppercase; letter-spacing: 1px; }
+.gcard .gc-text { font-size: 17px; font-weight: 700; margin: 6px 0 12px; line-height: 1.35; text-wrap: pretty; }
+.gcard .gc-hint { font-size: 11px; color: var(--muted); }
+@keyframes flip { from { transform: rotateY(80deg) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- winner ---------- */
+.winner { text-align: center; }
+.winner .crown { font-family: var(--font-display); color: var(--accent); font-size: 26px; line-height: 1.1; margin: 8px 0 4px; }
+.winner .av { width: 72px; height: 72px; font-size: 38px; margin: 6px auto; border-width: 5px; }
+.rank { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 6px; text-align: left; }
+.rank li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--surface-2); border-radius: 8px; font-variant-numeric: tabular-nums; }
+
+/* ---------- toasts ---------- */
+.toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; z-index: 80; width: min(420px, calc(100% - 32px)); pointer-events: none; }
+.toast { background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-weight: 700; box-shadow: var(--shadow); animation: tin .25s ease-out; text-align: center; }
+.toast.err { background: var(--bad); color: #fff; }
+@keyframes tin { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="flag" aria-hidden="true"></span><b>WNI <span>SIMULATOR</span></b><small>Board Game Satir +62</small></div>
+    <div class="top-right" id="topRight"></div>
+  </header>
+
+  <!-- ===================== BERANDA ===================== -->
+  <section class="screen home" id="scrHome">
+    <div class="hero">
+      <div class="tag">Board game satir · 2–5 pemain</div>
+      <h1>Bertahan hidup jadi <em>WNI</em>.</h1>
+      <p>Mulai dengan bansos Rp15 juta, beli tanah dari Medan sampai SCBD, tarik tarif tol, hadapi pungli, tilang, dan pertanyaan "kapan nikah?". Pemain terakhir yang tidak bangkrut jadi <b>WNI Seumur Hidup</b>.</p>
+      <ul>
+        <li>Buat room, bagikan kode 6 huruf, main dari HP masing-masing.</li>
+        <li>Kurang orang? Tambah Bot AI.</li>
+        <li>Gajian Rp2 juta tiap lewat START, langsung boleh bangun rumah.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="field">
+        <label for="inName">Nama kamu</label>
+        <input class="input" id="inName" maxlength="16" placeholder="contoh: Budi Santoso" autocomplete="nickname">
+      </div>
+      <div class="field">
+        <label>Pilih pion</label>
+        <div class="avatars" id="avatarPick" role="group" aria-label="Pilih pion"></div>
+      </div>
+      <button class="btn primary block" id="btnCreate">Buat Room Online</button>
+      <div class="divider">atau gabung</div>
+      <div class="row">
+        <input class="input code" id="inCode" maxlength="6" placeholder="KODE" autocomplete="off" aria-label="Kode room">
+        <button class="btn" id="btnJoin">Gabung Room</button>
+      </div>
+      <div class="divider">tanpa internet</div>
+      <button class="btn block" id="btnOffline">Main di Perangkat Ini (vs Bot / gantian)</button>
+      <p class="note warn" id="noServer" hidden>Mode online butuh server game. Jalankan <code>npm start</code> lalu buka alamat yang muncul di terminal. Mode offline tetap bisa dimainkan.</p>
+    </div>
+  </section>
+
+  <!-- ===================== LOBI ===================== -->
+  <section class="screen lobby" id="scrLobby" hidden></section>
+
+  <!-- ===================== GAME ===================== -->
+  <section class="screen game" id="scrGame" hidden>
+    <div class="boardwrap">
+      <div class="board" id="board">
+        <div class="center">
+          <div class="c-top">
+            <span class="round" id="roundLbl">Putaran 1</span>
+            <div class="c-tools">
+              <button class="ibtn" id="btnRules" type="button">Aturan</button>
+              <button class="ibtn" id="btnMute" type="button" aria-pressed="false">Suara: On</button>
+            </div>
+          </div>
+          <div class="c-mid">
+            <div class="turnbox" id="turnBox"></div>
+            <div class="dice"><div class="die" id="die1"></div><div class="die red" id="die2"></div></div>
+            <div class="actions" id="actions"></div>
+          </div>
+          <ul class="ticker" id="ticker" aria-live="polite"></ul>
+        </div>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="panel"><h3>Warga</h3><div class="plist" id="plist"></div></div>
+      <div class="panel"><h3>Catatan Kejadian</h3><ol class="loglist" id="logList"></ol></div>
+    </aside>
+  </section>
+</div>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="cardpop" id="cardPop" hidden></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+'use strict';
+const E = window.WNIEngine;
+const T = E.TILES, G = E.GROUPS, N = E.C.BOARD_SIZE;
+const $ = (sel, el) => (el || document).querySelector(sel);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = E.fmt, fmtS = E.fmtShort;
+
+// ---------------------------------------------------------------- storage aman
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } },
+  sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  sset(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
+};
+function safeUrl(a, b, url) { try { history.replaceState(a, b, url); } catch (e) { /* sandbox */ } }
+function randId() { return 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+let PID = store.get('wni_pid', '');
+if (!/^[a-zA-Z0-9_-]{6,40}$/.test(PID)) { PID = randId(); store.set('wni_pid', PID); }
+
+const App = {
+  mode: null,          // 'online' | 'offline'
+  state: null,         // snapshot terakhir
+  local: null,         // state lokal (offline)
+  socket: null,
+  busy: false,
+  name: store.get('wni_name', ''),
+  avatar: store.get('wni_avatar', E.AVATARS[0]),
+  modalKey: null,
+  shownCardId: 0,
+  shownWinner: false
+};
+const hasIO = typeof window.io === 'function';
+
+// ---------------------------------------------------------------- suara (Web Audio API)
+const Sfx = {
+  ctx: null, muted: store.get('wni_muted', '0') === '1',
+  init() {
+    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(f, dur, type, vol, when, slide) {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, t0 = c.currentTime + (when || 0);
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+  noise(dur, vol, when) {
+    if (this.muted || !this.ctx) return;
+    const c = this.ctx, len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 1800; g.gain.value = vol || 0.2;
+    src.buffer = buf; src.connect(f).connect(g).connect(c.destination); src.start(c.currentTime + (when || 0));
+  },
+  dice() { for (let i = 0; i < 6; i++) this.noise(0.045, 0.25, i * 0.075); },
+  step() { this.tone(720, 0.05, 'square', 0.035); },
+  coin() { this.tone(988, 0.08, 'square', 0.06); this.tone(1319, 0.2, 'square', 0.06, 0.08); },
+  pay() { this.tone(392, 0.12, 'triangle', 0.12); this.tone(262, 0.25, 'triangle', 0.12, 0.11); },
+  buy() { this.tone(523, 0.08, 'triangle', 0.12); this.tone(784, 0.16, 'triangle', 0.12, 0.08); },
+  card() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.14, 'sine', 0.12, i * 0.09)); },
+  bad() { this.tone(300, 0.3, 'sawtooth', 0.06, 0, 140); },
+  jail() { for (let i = 0; i < 4; i++) this.tone(i % 2 ? 660 : 880, 0.18, 'square', 0.05, i * 0.19); },
+  turn() { this.tone(880, 0.09, 'sine', 0.1); this.tone(1175, 0.14, 'sine', 0.1, 0.09); },
+  win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.13, i * 0.14)); }
+};
+document.addEventListener('pointerdown', () => Sfx.init(), { passive: true });
+document.addEventListener('keydown', () => Sfx.init());
+
+// ---------------------------------------------------------------- toast & salin
+function toast(msg, isErr) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), isErr ? 3800 : 2400);
+}
+function copyText(text, okMsg) {
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let done = false; try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    ta.remove();
+    toast(done ? okMsg : 'Salin manual: ' + text, !done);
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback);
+    else fallback();
+  } catch (e) { fallback(); }
+}
+
+// ---------------------------------------------------------------- beranda
+function renderAvatarPicker(container, selected, onPick) {
+  container.innerHTML = E.AVATARS.map((a) => '<button type="button" data-av="' + a + '" aria-pressed="' + (a === selected) + '" aria-label="Pion ' + a + '">' + a + '</button>').join('');
+  container.onclick = (e) => {
+    const b = e.target.closest('[data-av]'); if (!b) return;
+    container.querySelectorAll('[data-av]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    onPick(b.dataset.av);
+  };
+}
+function initHome() {
+  $('#inName').value = App.name;
+  $('#inName').addEventListener('input', (e) => { App.name = e.target.value; store.set('wni_name', App.name); });
+  renderAvatarPicker($('#avatarPick'), App.avatar, (a) => { App.avatar = a; store.set('wni_avatar', a); });
+  const qs = new URLSearchParams(location.search);
+  const qRoom = (qs.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (qRoom) $('#inCode').value = qRoom;
+  $('#inCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  $('#inCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
+  $('#btnCreate').onclick = createRoom;
+  $('#btnJoin').onclick = () => joinRoom();
+  $('#btnOffline').onclick = startOffline;
+  if (!hasIO) {
+    $('#noServer').hidden = false;
+    $('#btnCreate').disabled = true; $('#btnJoin').disabled = true;
+  }
+}
+function myName() { return (App.name || '').trim() || 'Warga ' + Math.floor(100 + Math.random() * 900); }
+
+// ---------------------------------------------------------------- online (Socket.io)
+function ensureSocket() {
+  if (App.socket) return App.socket;
+  const s = window.io({ transports: ['websocket', 'polling'] });
+  App.socket = s;
+  s.on('state', (st) => { if (App.mode === 'online') onState(st); });
+  s.on('kicked', () => { toast('Kamu dikeluarkan dari room oleh host.', true); goHome(); });
+  s.on('disconnect', () => { if (App.mode === 'online') toast('Koneksi terputus. Mencoba menyambung lagi...', true); });
+  s.on('connect', () => {
+    const code = store.sget('wni_room');
+    if (App.mode === 'online' && code) {
+      s.emit('joinRoom', { code, pid: PID, name: myName(), avatar: App.avatar }, (r) => {
+        if (!r || !r.ok) { toast((r && r.error) || 'Gagal masuk kembali', true); goHome(); }
+      });
+    }
+  });
+  return s;
+}
+function emit(ev, payload) {
+  return new Promise((resolve) => {
+    if (!App.socket || !App.socket.connected) { toast('Belum tersambung ke server.', true); return resolve({ ok: false }); }
+    App.socket.timeout(8000).emit(ev, payload, (e, r) => {
+      if (e) { toast('Server tidak merespons. Coba lagi.', true); return resolve({ ok: false }); }
+      if (r && !r.ok && r.error) toast(r.error, true);
+      resolve(r || { ok: false });
+    });
+  });
+}
+function whenConnected(s) {
+  return new Promise((res) => { if (s.connected) return res(true); const t = setTimeout(() => res(false), 6000); s.once('connect', () => { clearTimeout(t); res(true); }); });
+}
+async function createRoom() {
+  Sfx.init();
+  const s = ensureSocket(); App.mode = 'online';
+  if (!(await whenConnected(s))) { toast('Tidak bisa terhubung ke server.', true); return; }
+  const r = await emit('createRoom', { pid: PID, name: myName(), avatar: App.avatar });
+  if (r.ok) { store.sset('wni_room', r.code); safeUrl(null, '', location.pathname + '?room=' + r.code); }
+}
+async function joinRoom(codeArg, silent) {
+  Sfx.init();
+  const code = (codeArg || $('#inCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 6) { if (!silent) toast('Kode room harus 6 karakter.', true); return; }
+  const s = ensureSocket(); App.mode = 'online';
+  if (!(await whenConnected(s))) { toast('Tidak bisa terhubung ke server.', true); App.mode = null; return; }
+  const r = await new Promise((res) => s.timeout(8000).emit('joinRoom', { code, pid: PID, name: myName(), avatar: App.avatar }, (e, x) => res(e ? { ok: false, error: 'Server tidak merespons' } : x)));
+  if (r && r.ok) { store.sset('wni_room', code); safeUrl(null, '', location.pathname + '?room=' + code); }
+  else { App.mode = null; store.sset('wni_room', null); if (!silent) toast((r && r.error) || 'Gagal bergabung', true); }
+}
+
+// ---------------------------------------------------------------- offline (state lokal)
+let localBotTimer = null;
+function startOffline() {
+  Sfx.init();
+  App.mode = 'offline';
+  App.local = E.newGame();
+  E.addPlayer(App.local, { id: PID, name: myName(), avatar: App.avatar, local: true });
+  E.addPlayer(App.local, { id: 'bot_' + randId(), name: E.nextBotName(App.local), isBot: true });
+  commitLocal();
+}
+function commitLocal() {
+  const snap = JSON.parse(JSON.stringify(E.publicState(App.local)));
+  snap.code = null; snap.hostId = PID;
+  onState(snap);
+  clearTimeout(localBotTimer);
+  const s = App.local;
+  if (s.phase === 'playing' && s.players[s.turn] && s.players[s.turn].isBot) {
+    localBotTimer = setTimeout(() => {
+      if (App.mode !== 'offline' || App.local !== s) return;
+      const p = s.players[s.turn]; const a = E.botAction(s);
+      if (p && p.isBot && a) { E.act(s, p.id, a); commitLocal(); }
+    }, 1100);
+  }
+}
+const Local = {
+  addBot() { const r = E.addPlayer(App.local, { id: 'bot_' + randId(), name: E.nextBotName(App.local), isBot: true }); if (!r.ok) toast(r.error, true); commitLocal(); },
+  addHuman() {
+    const n = App.local.players.filter((p) => !p.isBot).length + 1;
+    const r = E.addPlayer(App.local, { id: 'loc_' + randId(), name: 'Pemain ' + n, avatar: null, local: true });
+    if (!r.ok) toast(r.error, true); commitLocal();
+  },
+  kick(pid) { E.removePlayer(App.local, pid); commitLocal(); },
+  start() { const r = E.startGame(App.local); if (!r.ok) toast(r.error, true); commitLocal(); },
+  restart() { E.resetToLobby(App.local); commitLocal(); },
+  rename(pid, name) { E.updateProfile(App.local, pid, name, null); commitLocal(); },
+  avatar(pid, av) { E.updateProfile(App.local, pid, null, av); commitLocal(); }
+};
+
+// ---------------------------------------------------------------- perintah umum
+const isHost = () => App.mode === 'offline' || (App.state && App.state.hostId === PID);
+const curP = (s) => s && s.players[s.turn];
+function canAct(s) {
+  const p = curP(s);
+  if (!s || s.phase !== 'playing' || !p) return false;
+  return App.mode === 'offline' ? !p.isBot : p.id === PID;
+}
+function viewerId(s) {
+  if (App.mode === 'online') return PID;
+  const p = curP(s);
+  return p && !p.isBot ? p.id : PID;
+}
+async function doAction(a) {
+  if (App.busy) return;
+  Sfx.init();
+  if (App.mode === 'offline') {
+    const p = curP(App.local);
+    const r = E.act(App.local, p.id, a);
+    if (!r.ok) toast(r.error, true); else commitLocal();
+    return;
+  }
+  App.busy = true; renderActions(App.state);
+  const r = await emit('action', a);
+  App.busy = false;
+  if (!r.ok) renderActions(App.state);
+}
+async function cmd(name, payload) {
+  if (App.mode === 'offline') {
+    if (name === 'addBot') Local.addBot();
+    else if (name === 'kick') Local.kick(payload.pid);
+    else if (name === 'start') Local.start();
+    else if (name === 'restart') Local.restart();
+    return;
+  }
+  return emit(name, payload || {});
+}
+function goHome() {
+  if (App.mode === 'online' && App.socket && App.socket.connected) App.socket.emit('leaveRoom', {}, () => {});
+  clearTimeout(localBotTimer);
+  App.mode = null; App.state = null; App.local = null; App.busy = false;
+  store.sset('wni_room', null);
+  safeUrl(null, '', location.pathname);
+  closeModal(); $('#cardPop').hidden = true;
+  resetPawns();
+  showScreen('home');
+}
+
+// ---------------------------------------------------------------- layar
+function showScreen(name) {
+  $('#scrHome').hidden = name !== 'home';
+  $('#scrLobby').hidden = name !== 'lobby';
+  $('#scrGame').hidden = name !== 'game';
+  renderTop();
+}
+function renderTop() {
+  const s = App.state, el = $('#topRight');
+  if (!s) { el.innerHTML = ''; return; }
+  let h = '';
+  if (App.mode === 'online' && s.code) h += '<button class="chip" id="chipCode" type="button" title="Salin link undangan">Room <code>' + esc(s.code) + '</code></button>';
+  else h += '<span class="chip">Mode offline</span>';
+  h += '<button class="btn sm" id="btnLeave" type="button">Keluar</button>';
+  el.innerHTML = h;
+  const cc = $('#chipCode'); if (cc) cc.onclick = () => copyText(inviteLink(s.code), 'Link undangan disalin');
+  $('#btnLeave').onclick = () => confirmLeave();
+}
+function inviteLink(code) { return location.origin + location.pathname + '?room=' + code; }
+function confirmLeave() {
+  const s = App.state;
+  if (!s || s.phase !== 'playing') return goHome();
+  openModal('leave', '<div class="sh-head"><h2>Keluar dari permainan?</h2><button class="x" data-close aria-label="Tutup">×</button></div>' +
+    '<div class="sh-body"><p>' + (App.mode === 'online' ? 'Pionmu akan dimainkan autopilot selama kamu pergi. Kamu bisa masuk lagi dengan kode room yang sama.' : 'Permainan offline ini akan hilang.') + '</p>' +
+    '<div class="row"><button class="btn primary" id="btnLeaveYes" type="button">Ya, keluar</button><button class="btn" data-close type="button">Batal</button></div></div>');
+  $('#btnLeaveYes').onclick = goHome;
+}
+
+// ---------------------------------------------------------------- terima state
+function onState(s) {
+  const prev = App.state;
+  App.state = s;
+  App.busy = false;
+  if (s.phase === 'lobby') {
+    if (prev && prev.phase !== 'lobby') { resetPawns(); App.shownWinner = false; closeModal(); }
+    showScreen('lobby'); renderLobby(s); return;
+  }
+  if (!prev || prev.phase === 'lobby') { initBoardOnce(); resetPawns(); App.shownCardId = s.cardId; }
+  showScreen('game');
+  effects(prev && prev.phase !== 'lobby' ? prev : null, s);
+  renderGame(s);
+}
+
+// ---------------------------------------------------------------- lobi
+function renderLobby(s) {
+  const host = isHost();
+  const me = s.players.find((p) => p.id === PID);
+  let h = '';
+  if (App.mode === 'online') {
+    h += '<div class="codebox"><div><div class="lbl">Kode Room</div><div class="code">' + esc(s.code) + '</div></div>' +
+      '<div class="row"><button class="btn sm" id="cpCode" type="button">Salin Kode</button><button class="btn sm" id="cpLink" type="button">Salin Link Undangan</button></div></div>';
+  } else {
+    h += '<div class="codebox"><div><div class="lbl">Mode</div><div class="code" style="letter-spacing:1px;font-size:24px">Offline</div></div><div style="max-width:320px;opacity:.9">Main gantian di satu perangkat. Tambah Bot atau pemain lokal, lalu mulai.</div></div>';
+  }
+  h += '<div class="card"><h2>Pemain (' + s.players.length + '/' + E.C.MAX_PLAYERS + ')</h2><ul class="slots">';
+  for (let i = 0; i < E.C.MAX_PLAYERS; i++) {
+    const p = s.players[i];
+    if (!p) { h += '<li class="slot empty"><div class="av" style="--pc:var(--line)"></div><span class="nm">Slot kosong</span></li>'; continue; }
+    const tags = [];
+    if (p.id === s.hostId && App.mode === 'online') tags.push('<span class="tagx host">Host</span>');
+    if (p.id === PID) tags.push('<span class="tagx me">Kamu</span>');
+    if (p.isBot) tags.push('<span class="tagx">Bot AI</span>');
+    else if (App.mode === 'online') tags.push(p.connected ? '<span class="tagx ok">Online</span>' : '<span class="tagx off">Terputus</span>');
+    else if (p.id !== PID) tags.push('<span class="tagx">Lokal</span>');
+    const editable = App.mode === 'offline' && !p.isBot;
+    h += '<li class="slot"><div class="av" style="--pc:' + p.color + '">' + p.avatar + '</div>' +
+      (editable ? '<input class="input" style="flex:1;min-width:0" data-rename="' + esc(p.id) + '" value="' + esc(p.name) + '" maxlength="16" aria-label="Nama pemain">' : '<span class="nm">' + esc(p.name) + '</span>') +
+      '<span class="tags">' + tags.join('') + '</span>' +
+      (host && p.id !== PID ? '<button class="btn sm ghost" data-kick="' + esc(p.id) + '" type="button">Keluarkan</button>' : '') + '</li>';
+  }
+  h += '</ul>';
+  if (App.mode === 'online' && me) {
+    h += '<div class="field" style="margin-top:16px"><label for="lobName">Nama & pion kamu</label><input class="input" id="lobName" maxlength="16" value="' + esc(me.name) + '"></div><div class="avatars" id="lobAv"></div>';
+  }
+  h += '<div class="row" style="margin-top:16px">';
+  if (host) {
+    const full = s.players.length >= E.C.MAX_PLAYERS;
+    h += '<button class="btn" id="lbAddBot" type="button"' + (full ? ' disabled' : '') + '>+ Tambah Bot AI</button>';
+    if (App.mode === 'offline') h += '<button class="btn" id="lbAddHuman" type="button"' + (full ? ' disabled' : '') + '>+ Pemain di Perangkat Ini</button>';
+    h += '<button class="btn primary" id="lbStart" type="button"' + (s.players.length < 2 ? ' disabled' : '') + '>Mulai Main</button>';
+  } else {
+    h += '<span class="note" style="margin:0">Menunggu host memulai permainan...</span>';
+  }
+  h += '</div>';
+  if (host && s.players.length < 2) h += '<p class="note">Minimal 2 pemain. Ajak teman lewat kode room atau tambah Bot.</p>';
+  h += '</div>';
+  h += '<div class="card"><h2>Ringkasan aturan</h2><div class="rules">' + rulesHTML(true) + '</div><button class="btn sm" id="lbRules" style="margin-top:12px" type="button">Lihat aturan lengkap</button></div>';
+  $('#scrLobby').innerHTML = h;
+
+  const cp = $('#cpCode'); if (cp) cp.onclick = () => copyText(s.code, 'Kode room disalin');
+  const cl = $('#cpLink'); if (cl) cl.onclick = () => copyText(inviteLink(s.code), 'Link undangan disalin');
+  const ab = $('#lbAddBot'); if (ab) ab.onclick = () => cmd('addBot');
+  const ah = $('#lbAddHuman'); if (ah) ah.onclick = () => Local.addHuman();
+  const st = $('#lbStart'); if (st) st.onclick = () => cmd('start');
+  $('#lbRules').onclick = openRules;
+  $('#scrLobby').querySelectorAll('[data-kick]').forEach((b) => { b.onclick = () => cmd('kick', { pid: b.dataset.kick }); });
+  $('#scrLobby').querySelectorAll('[data-rename]').forEach((inp) => { inp.onchange = () => Local.rename(inp.dataset.rename, inp.value); });
+  const ln = $('#lobName');
+  if (ln) {
+    ln.onchange = () => { App.name = ln.value; store.set('wni_name', ln.value); emit('updateProfile', { name: ln.value }); };
+    renderAvatarPicker($('#lobAv'), me.avatar, (a) => { App.avatar = a; store.set('wni_avatar', a); emit('updateProfile', { avatar: a }); });
+  }
+}
+
+// ---------------------------------------------------------------- papan
+const tileEls = [];
+let boardReady = false;
+function gridPos(i) {
+  if (i === 0) return [9, 9, 'c'];
+  if (i < 8) return [9, 9 - i, 'b'];
+  if (i === 8) return [9, 1, 'c'];
+  if (i < 16) return [9 - (i - 8), 1, 'l'];
+  if (i === 16) return [1, 1, 'c'];
+  if (i < 24) return [1, 1 + (i - 16), 't'];
+  if (i === 24) return [1, 9, 'c'];
+  return [1 + (i - 24), 9, 'r'];
+}
+const ICON = { takdir: '🍀', musibah: '⚡', pungli: '💸', tax: '🧾', tol: '🛣️', court: '⚖️', jail: '🔒', tilang: '🚓', start: '➜' };
+const CORNER_SUB = { start: 'Gajian ' + fmtS(E.C.SALARY), jail: 'Menjenguk / Ditahan', court: 'Dadu nasib', tilang: 'Operasi gabungan' };
+function initBoardOnce() {
+  if (boardReady) return;
+  boardReady = true;
+  const board = $('#board');
+  T.forEach((t, i) => {
+    const [r, c, side] = gridPos(i);
+    const el = document.createElement('div');
+    el.className = 'tile ' + (side === 'c' ? 'corner ' + t.type : 'side-' + side);
+    el.style.gridRow = r; el.style.gridColumn = c;
+    el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', t.name);
+    if (side === 'c') {
+      el.innerHTML = '<span class="ticon" aria-hidden="true">' + ICON[t.type] + '</span><span class="cname">' + esc(t.name) + '</span><span class="csub">' + esc(CORNER_SUB[t.type] || '') + '</span><div class="pawns"></div>';
+    } else {
+      const g = t.group ? G[t.group] : null;
+      const band = t.type === 'prop' ? '<div class="band" style="--gc:' + g.color + '"></div>' : '';
+      const icon = t.type !== 'prop' ? '<span class="ticon" aria-hidden="true">' + ICON[t.type] + '</span>' : '';
+      el.innerHTML = band + '<div class="tbody">' + icon + '<span class="tname">' + esc(t.name) + '</span><span class="tmeta"></span><span class="bld"></span></div><div class="pawns"></div>';
+    }
+    el.addEventListener('click', () => openTile(i));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTile(i); } });
+    board.appendChild(el);
+    tileEls[i] = el;
+  });
+  $('#btnRules').onclick = openRules;
+  $('#btnMute').onclick = () => {
+    Sfx.muted = !Sfx.muted; store.set('wni_muted', Sfx.muted ? '1' : '0'); Sfx.init(); updateMuteBtn();
+  };
+  updateMuteBtn();
+  $('#actions').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.act) doAction({ type: b.dataset.act });
+    else if (b.dataset.ui === 'build') openBuild();
+    else if (b.dataset.ui === 'restart') cmd('restart');
+    else if (b.dataset.ui === 'home') goHome();
+    else if (b.dataset.ui === 'result') showWinner(App.state, true);
+  });
+}
+function updateMuteBtn() { const b = $('#btnMute'); b.textContent = Sfx.muted ? 'Suara: Off' : 'Suara: On'; b.setAttribute('aria-pressed', String(Sfx.muted)); }
+
+function renderTiles(s) {
+  T.forEach((t, i) => {
+    if (t.type !== 'prop' && t.type !== 'tol') return;
+    const el = tileEls[i], o = s.owned[i];
+    const meta = el.querySelector('.tmeta'), bld = el.querySelector('.bld');
+    if (o) {
+      const owner = s.players.find((p) => p.id === o.owner);
+      el.classList.add('owned'); el.style.setProperty('--own', owner ? owner.color : '#888');
+      meta.innerHTML = '<span class="owndot" title="' + esc(owner ? owner.name : '') + '"></span>' + fmtS(E.rentOf(s, i));
+      if (t.type === 'prop') {
+        bld.innerHTML = o.level >= 5 ? '<span class="apt">APT</span>' : '<i class="house"></i>'.repeat(o.level);
+      } else bld.innerHTML = '';
+      el.setAttribute('aria-label', t.name + ', milik ' + (owner ? owner.name : '?') + ', sewa ' + fmt(E.rentOf(s, i)));
+    } else {
+      el.classList.remove('owned'); el.style.removeProperty('--own');
+      meta.textContent = fmtS(t.price); bld.innerHTML = '';
+      el.setAttribute('aria-label', t.name + ', dijual ' + fmt(t.price));
+    }
+  });
+}
+
+// ---------------------------------------------------------------- pion & animasi
+const pawnEls = {}, disp = {}, seqSeen = {}, animTok = {};
+function resetPawns() {
+  Object.keys(pawnEls).forEach((k) => { pawnEls[k].remove(); delete pawnEls[k]; delete disp[k]; delete seqSeen[k]; animTok[k] = (animTok[k] || 0) + 1; });
+}
+function placePawn(el, pos, hop) {
+  const box = tileEls[pos] && tileEls[pos].querySelector('.pawns');
+  if (!box) return;
+  box.appendChild(el);
+  if (hop) { el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop'); }
+}
+function syncPawns(s, delay) {
+  const ids = new Set();
+  s.players.forEach((p) => {
+    ids.add(p.id);
+    let el = pawnEls[p.id];
+    if (!el) { el = document.createElement('div'); el.className = 'pawn'; pawnEls[p.id] = el; }
+    el.textContent = p.avatar; el.style.setProperty('--pc', p.color); el.title = p.name;
+    el.hidden = p.bankrupt;
+    el.classList.toggle('active', s.phase === 'playing' && curP(s) && curP(s).id === p.id);
+    if (disp[p.id] === undefined) { disp[p.id] = p.pos; seqSeen[p.id] = p.moveSeq; placePawn(el, p.pos); return; }
+    if (p.moveSeq !== seqSeen[p.id]) { seqSeen[p.id] = p.moveSeq; animatePawn(p.id, disp[p.id], p.pos, p.moveKind, delay); }
+    else if (!el.parentNode) placePawn(el, disp[p.id]);
+  });
+  Object.keys(pawnEls).forEach((k) => { if (!ids.has(k)) { pawnEls[k].remove(); delete pawnEls[k]; delete disp[k]; } });
+}
+function animatePawn(id, from, to, kind, delay) {
+  const tok = (animTok[id] || 0) + 1; animTok[id] = tok;
+  const el = pawnEls[id];
+  const path = [];
+  if (kind === 'jump' || from === to) path.push(to);
+  else {
+    const dir = kind === 'back' ? -1 : 1;
+    let i = from, guard = 0;
+    while (i !== to && guard++ < N + 2) { i = (i + dir + N) % N; path.push(i); }
+  }
+  const stepMs = path.length > 12 ? 70 : 125;
+  const step = () => {
+    if (animTok[id] !== tok || !pawnEls[id]) return;
+    const pos = path.shift();
+    disp[id] = pos;
+    placePawn(el, pos, true);
+    if (kind !== 'jump') Sfx.step();
+    if (path.length) setTimeout(step, stepMs);
+    else { const t = tileEls[pos]; t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
+  };
+  setTimeout(step, delay || 0);
+}
+
+// ---------------------------------------------------------------- dadu
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function setDie(el, n) {
+  if (!el.children.length) el.innerHTML = '<i></i>'.repeat(9);
+  const on = PIPS[n] || [];
+  Array.from(el.children).forEach((c, i) => c.classList.toggle('on', on.includes(i)));
+  el.setAttribute('aria-label', 'Dadu ' + n);
+}
+let diceTimer = null;
+function animateDice(d, single) {
+  const a = $('#die1'), b = $('#die2');
+  b.hidden = !!single;
+  clearInterval(diceTimer);
+  a.classList.remove('rolling'); b.classList.remove('rolling'); void a.offsetWidth;
+  a.classList.add('rolling'); b.classList.add('rolling');
+  let n = 0;
+  diceTimer = setInterval(() => {
+    setDie(a, 1 + Math.floor(Math.random() * 6)); setDie(b, 1 + Math.floor(Math.random() * 6));
+    if (++n >= 7) { clearInterval(diceTimer); setDie(a, d[0]); setDie(b, d[1]); }
+  }, 70);
+}
+
+// ---------------------------------------------------------------- efek (suara, kartu, animasi)
+function effects(prev, s) {
+  let delay = 0;
+  const courtNow = s.card && s.card.deck === 'court' && (!prev || s.card.id !== prev.cardId);
+  if (prev && s.rollId !== prev.rollId) { animateDice(s.dice, courtNow); Sfx.dice(); delay = 600; }
+  else if (!prev) { setDie($('#die1'), s.dice[0]); setDie($('#die2'), s.dice[1]); }
+  syncPawns(s, delay);
+  if (!prev) return;
+
+  if (s.cardId !== App.shownCardId && s.card) {
+    App.shownCardId = s.cardId;
+    const c = s.card;
+    setTimeout(() => showCard(c), delay + (c.deck === 'court' ? 150 : 900));
+  }
+  const vid = viewerId(s);
+  const meNow = s.players.find((p) => p.id === vid), mePrev = prev.players.find((p) => p.id === vid);
+  const newLogs = s.log.filter((l) => l.id > (prev.log.length ? prev.log[prev.log.length - 1].id : 0));
+  const later = (fn) => setTimeout(fn, delay + 250);
+  if (s.players.some((p) => { const q = prev.players.find((x) => x.id === p.id); return p.inJail && q && !q.inJail; })) later(() => Sfx.jail());
+  else if (newLogs.some((l) => l.kind === 'buy')) later(() => Sfx.buy());
+  else if (meNow && mePrev && meNow.cash > mePrev.cash) later(() => Sfx.coin());
+  else if (meNow && mePrev && meNow.cash < mePrev.cash) later(() => Sfx.pay());
+  if (s.phase === 'playing' && canAct(s) && (curP(prev) || {}).id !== curP(s).id && App.mode === 'online') setTimeout(() => Sfx.turn(), delay + 400);
+  if (s.phase === 'ended' && prev.phase !== 'ended') setTimeout(() => { Sfx.win(); showWinner(s); }, delay + 1200);
+}
+
+function showCard(c) {
+  const pop = $('#cardPop');
+  const colors = { takdir: '#1b9a59', musibah: '#c9302c', court: '#3d4a8c', pungli: '#8a5a12' };
+  pop.innerHTML = '<div class="gcard" style="--cc:' + (colors[c.deck] || '#333') + '" role="dialog" aria-label="' + esc(c.title) + '">' +
+    '<div class="gc-title">' + esc(c.title) + '</div><div class="gc-who">' + esc(c.player) + '</div>' +
+    '<div class="gc-text">' + esc(c.text) + '</div><div class="gc-hint">Ketuk untuk menutup</div></div>';
+  pop.hidden = false;
+  if (c.deck === 'musibah' || c.deck === 'pungli') Sfx.bad(); else Sfx.card();
+  clearTimeout(showCard.t);
+  showCard.t = setTimeout(() => { pop.hidden = true; }, 3800);
+  pop.onclick = () => { pop.hidden = true; };
+}
+
+// ---------------------------------------------------------------- render game
+function statusTags(s, p) {
+  const t = [];
+  if (p.id === PID && App.mode === 'online') t.push('<span class="tagx me">Kamu</span>');
+  if (p.bankrupt) t.push('<span class="tagx dead">Bangkrut</span>');
+  else if (p.inJail) t.push('<span class="tagx jail">Di Lapas</span>');
+  if (p.isBot) t.push('<span class="tagx">Bot</span>');
+  else if (App.mode === 'online') t.push(p.connected ? '<span class="tagx ok">Online</span>' : '<span class="tagx off">Autopilot</span>');
+  return t.join('');
+}
+function renderGame(s) {
+  renderTiles(s);
+  $('#roundLbl').textContent = s.phase === 'ended' ? 'Selesai · ' + s.round + ' putaran' : 'Putaran ' + s.round;
+  const p = curP(s);
+  if (s.phase === 'ended') {
+    const w = s.players.find((x) => x.id === s.winner);
+    $('#turnBox').innerHTML = w ? '<div class="av" style="--pc:' + w.color + '">' + w.avatar + '</div><div class="tt"><b>' + esc(w.name) + '</b><small>WNI Seumur Hidup</small></div>' : '';
+  } else if (p) {
+    const sub = p.inJail ? 'Di Lapas · percobaan ' + (p.jailTurns + 1) + '/3' : (canAct(s) ? (App.mode === 'online' ? 'Giliran kamu!' : 'Giliranmu') : (p.isBot ? 'Bot sedang mikir...' : (p.connected === false ? 'Autopilot (terputus)' : 'Sedang bermain')));
+    $('#turnBox').innerHTML = '<div class="av" style="--pc:' + p.color + '">' + p.avatar + '</div><div class="tt"><b>' + esc(p.name) + '</b><small>' + sub + '</small></div>';
+  }
+  renderActions(s);
+  const last = s.log.slice(-4).reverse();
+  $('#ticker').innerHTML = last.map((l) => '<li title="' + esc(l.msg) + '">' + esc(l.msg) + '</li>').join('');
+  // pemain
+  $('#plist').innerHTML = s.players.map((q, i) => {
+    const props = E.ownedBy(s, q.id);
+    const worth = E.worthOf(s, q);
+    return '<div class="pcard' + (s.phase === 'playing' && i === s.turn ? ' turn' : '') + (q.bankrupt ? ' dead' : '') + '" style="--pc:' + q.color + '">' +
+      '<div class="av" style="--pc:' + q.color + '">' + q.avatar + '</div>' +
+      '<div style="min-width:0"><div class="nm">' + esc(q.name) + '</div><div class="tags">' + statusTags(s, q) + '</div></div>' +
+      '<div class="cash">' + fmt(q.cash) + '</div>' +
+      '<div class="sub"><span>' + props.length + ' aset · kekayaan ' + fmtS(worth) + '</span><span>Bebas Lapas: ' + q.jailFree + '</span></div></div>';
+  }).join('');
+  // log
+  const ll = $('#logList');
+  const atTop = ll.scrollTop < 8;
+  ll.innerHTML = s.log.slice().reverse().map((l) => '<li class="' + l.kind + '">' + esc(l.msg) + '</li>').join('');
+  if (atTop) ll.scrollTop = 0;
+  // modal yang perlu ikut diperbarui
+  if (s.phase === 'playing' && s.turnPhase === 'build' && canAct(s)) { if (App.modalKey !== 'build' && App.modalKey !== 'buildDismissed') openBuild(); else if (App.modalKey === 'build') openBuild(); }
+  else if (App.modalKey === 'build' || App.modalKey === 'buildDismissed') { if (App.modalKey === 'build') closeModal(); else App.modalKey = null; }
+  if (App.modalKey && App.modalKey.indexOf('tile:') === 0) openTile(Number(App.modalKey.slice(5)));
+}
+
+function renderActions(s) {
+  const box = $('#actions');
+  if (!s) return;
+  if (s.phase === 'ended') {
+    box.innerHTML = '<div class="msg">Permainan selesai!</div><div class="btnrow"><button class="btn gold" data-ui="result" type="button">Lihat Hasil</button>' +
+      (isHost() ? '<button class="btn primary" data-ui="restart" type="button">Main Lagi</button>' : '') + '</div>';
+    return;
+  }
+  const p = curP(s); if (!p) { box.innerHTML = ''; return; }
+  const t = T[p.pos];
+  const dis = App.busy ? ' disabled' : '';
+  if (!canAct(s)) {
+    const what = { roll: 'akan melempar dadu', jail: 'sedang mencari jalan keluar dari Lapas', buy: 'menimbang beli ' + t.name, build: 'sedang membangun rumah', tilang: 'sedang ditilang', pungli: 'sedang dipalak pungli', court: 'sedang disidang' }[s.turnPhase] || 'sedang bermain';
+    box.innerHTML = '<div class="msg wait">Menunggu <strong>' + esc(p.name) + '</strong> ' + esc(what) + '...</div>';
+    return;
+  }
+  let h = '';
+  switch (s.turnPhase) {
+    case 'roll':
+      h = (p.doubles > 0 ? '<div class="msg">Dadu kembar ke-' + p.doubles + '. Hati-hati, 3x kembar masuk Lapas!</div>' : '') +
+        '<button class="btn primary big" data-act="roll" type="button"' + dis + '>Lempar Dadu</button>';
+      break;
+    case 'jail':
+      h = '<div class="msg">Kamu di <strong>Lapas</strong>. Percobaan ' + (p.jailTurns + 1) + ' dari 3.</div><div class="btnrow">' +
+        '<button class="btn primary" data-act="jailRoll" type="button"' + dis + '>Coba Dadu Kembar</button>' +
+        '<button class="btn" data-act="jailPay" type="button"' + dis + '>Bayar Tebusan ' + fmtS(E.C.JAIL_FINE) + '</button>' +
+        (p.jailFree > 0 ? '<button class="btn gold" data-act="jailCard" type="button"' + dis + '>Pakai Kartu Bebas (' + p.jailFree + ')</button>' : '') + '</div>';
+      break;
+    case 'buy': {
+      const can = p.cash >= t.price;
+      h = '<div class="msg">' + esc(t.name) + ' masih kosong. Harga <strong>' + fmt(t.price) + '</strong>' + (t.type === 'tol' ? ' (jalan tol)' : '') + '.</div><div class="btnrow">' +
+        '<button class="btn primary" data-act="buy" type="button"' + (can ? dis : ' disabled') + '>Beli ' + fmtS(t.price) + '</button>' +
+        '<button class="btn" data-act="skip" type="button"' + dis + '>Lewati</button></div>' + (can ? '' : '<div class="msg">Saldo tidak cukup.</div>');
+      break;
+    }
+    case 'build':
+      h = '<div class="msg">Habis gajian! Mau bangun rumah di tanahmu?</div><div class="btnrow">' +
+        '<button class="btn gold" data-ui="build" type="button">Pilih Tanah</button>' +
+        '<button class="btn" data-act="endBuild" type="button"' + dis + '>Selesai</button></div>';
+      break;
+    case 'tilang':
+      h = '<div class="msg"><strong>Operasi gabungan!</strong> Surat-surat lengkap? Pilih nasibmu.</div><div class="btnrow">' +
+        '<button class="btn primary" data-act="payTilang" type="button"' + dis + '>Bayar Denda ' + fmtS(E.C.TILANG_FINE) + '</button>' +
+        '<button class="btn" data-act="jailTilang" type="button"' + dis + '>Masuk Lapas</button></div>';
+      break;
+    case 'pungli':
+      h = '<div class="msg">"Uang keamanannya, Bos." Bayar atau nekat menolak (50% masuk Lapas)?</div><div class="btnrow">' +
+        '<button class="btn primary" data-act="payPungli" type="button"' + dis + '>Bayar ' + fmtS(E.C.PUNGLI_FEE) + '</button>' +
+        '<button class="btn" data-act="refusePungli" type="button"' + dis + '>Tolak, Tancap Gas</button></div>';
+      break;
+    case 'court':
+      h = '<div class="msg">Sidang dimulai. 1–2 denda, 3–4 bebas, 5–6 kompensasi.</div>' +
+        '<button class="btn primary big" data-act="courtRoll" type="button"' + dis + '>Lempar Dadu Nasib</button>';
+      break;
+  }
+  box.innerHTML = h;
+}
+
+// ---------------------------------------------------------------- modal
+function openModal(key, html) {
+  App.modalKey = key;
+  $('#sheet').innerHTML = html;
+  $('#modal').hidden = false;
+  $('#sheet').querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => closeModal(true); });
+}
+function closeModal(byUser) {
+  if (byUser && App.modalKey === 'build') { App.modalKey = 'buildDismissed'; $('#modal').hidden = true; return; }
+  App.modalKey = null; $('#modal').hidden = true;
+}
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(true); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(true); $('#cardPop').hidden = true; } });
+
+function openTile(i) {
+  const s = App.state; if (!s) return;
+  const t = T[i], o = s.owned[i];
+  const g = t.group ? G[t.group] : null;
+  let body = '';
+  if (t.type === 'prop' || t.type === 'tol') {
+    const owner = o ? s.players.find((p) => p.id === o.owner) : null;
+    body += '<dl class="kv"><dt>Wilayah</dt><dd>' + esc(g.name) + '</dd><dt>Harga beli</dt><dd>' + fmt(t.price) + '</dd>' +
+      '<dt>Pemilik</dt><dd>' + (owner ? '<span style="color:' + owner.color + '">●</span> ' + esc(owner.name) : 'Belum ada (dijual)') + '</dd>';
+    if (t.type === 'prop') {
+      body += '<dt>Bangunan</dt><dd>' + (o ? (o.level >= 5 ? 'Apartemen' : o.level + ' rumah') : '-') + '</dd>' +
+        '<dt>Biaya bangun per rumah</dt><dd>' + fmt(g.house) + '</dd>';
+    }
+    body += '<dt>Tarif ' + (t.type === 'tol' ? 'tol' : 'sewa') + ' saat ini</dt><dd class="hl">' + (o ? fmt(E.rentOf(s, i)) : '-') + '</dd>' +
+      '<dt>Nilai sita (50%)</dt><dd>' + fmt(Math.floor((t.price + (o && t.type === 'prop' ? o.level * g.house : 0)) * 0.5)) + '</dd></dl>';
+    const rt = E.rentTable(i);
+    if (t.type === 'prop') {
+      const labels = ['Tanah kosong', '1 rumah', '2 rumah', '3 rumah', '4 rumah', 'Apartemen'];
+      body += '<table class="renttbl"><tbody>' + rt.map((v, k) => '<tr' + (o && o.level === k ? ' class="cur"' : '') + '><td>' + labels[k] + (k === 0 ? ' <small>(x2 jika satu wilayah lengkap)</small>' : '') + '</td><td>' + fmt(v) + '</td></tr>').join('') + '</tbody></table>';
+    } else {
+      const n = o ? E.ownedBy(s, o.owner).filter((x) => T[x].type === 'tol').length : 0;
+      body += '<table class="renttbl"><tbody>' + rt.map((v, k) => '<tr' + (n === k + 1 ? ' class="cur"' : '') + '><td>Punya ' + (k + 1) + ' ruas tol</td><td>' + fmt(v) + '</td></tr>').join('') + '</tbody></table>';
+    }
+  } else {
+    body += '<p>' + esc(t.desc || '') + '</p>';
+    if (t.type === 'tax' && s.phase === 'playing') { const v = s.players.find((p) => p.id === viewerId(s)); if (v) body += '<p class="note">Pajakmu kalau mendarat sekarang: <b>' + fmt(E.taxOf(s, v)) + '</b></p>'; }
+  }
+  const here = s.players.filter((p) => !p.bankrupt && p.pos === i);
+  if (here.length) body += '<p class="note">Di petak ini: ' + here.map((p) => p.avatar + ' ' + esc(p.name)).join(', ') + '</p>';
+  openModal('tile:' + i, '<div class="sh-head"><div class="gband" style="--gc:' + (g ? g.color : 'var(--line)') + '"></div><h2>' + esc(t.name) + '</h2><button class="x" data-close aria-label="Tutup">×</button></div><div class="sh-body">' + body + '</div>');
+}
+
+function openBuild() {
+  const s = App.state; if (!s || s.turnPhase !== 'build' || !canAct(s)) return;
+  const p = curP(s);
+  const opts = E.ownedBy(s, p.id).filter((i) => T[i].type === 'prop');
+  const built = s.builtThisVisit || [];
+  let h = '<div class="sh-head"><h2>Bangun Rumah</h2><button class="x" data-close aria-label="Tutup">×</button></div><div class="sh-body">' +
+    '<p style="margin-top:0">Saldo: <b>' + fmt(p.cash) + '</b>. Tiap tanah bisa naik 1 tingkat per gajian (maks. 4 rumah lalu Apartemen).</p><div class="buildlist">';
+  opts.forEach((i) => {
+    const t = T[i], o = s.owned[i], g = G[t.group];
+    const maxed = o.level >= 5, done = built.includes(i), poor = p.cash < g.house;
+    const next = o.level + 1;
+    const label = maxed ? 'Maks' : done ? 'Sudah' : (next >= 5 ? 'Apartemen' : 'Rumah ' + next);
+    h += '<div class="bitem" style="--gc:' + g.color + '"><div class="gb"></div><div style="min-width:0"><b>' + esc(t.name) + '</b>' +
+      '<small>' + (o.level >= 5 ? 'Apartemen' : o.level + ' rumah') + ' · sewa ' + fmt(E.rentOf(s, i)) + (maxed ? '' : ' → ' + fmt(E.rentTable(i)[next])) + '</small></div>' +
+      '<button class="btn sm ' + (maxed || done ? '' : 'gold') + '" data-build="' + i + '" type="button"' + (maxed || done || poor || App.busy ? ' disabled' : '') + '>' + label + (maxed || done ? '' : ' · ' + fmtS(g.house)) + '</button></div>';
+  });
+  h += '</div><button class="btn primary block" style="margin-top:14px" id="btnEndBuild" type="button">Selesai Membangun</button></div>';
+  openModal('build', h);
+  $('#sheet').querySelectorAll('[data-build]').forEach((b) => { b.onclick = () => doAction({ type: 'build', idx: Number(b.dataset.build) }); });
+  $('#btnEndBuild').onclick = () => { closeModal(); doAction({ type: 'endBuild' }); };
+}
+
+function rulesHTML(short) {
+  const C = E.C;
+  if (short) {
+    return '<ul><li>Modal awal (Bansos) ' + fmt(C.START_CASH) + '. Lewat START gajian ' + fmt(C.SALARY) + ' dan boleh bangun rumah.</li>' +
+      '<li>Beli tanah kosong, tarik sewa dari lawan. Makin banyak rumah, makin mahal.</li>' +
+      '<li>Petak khas: Tilang, Pungli, Pengadilan, Pajak Tahunan, Jalan Tol.</li>' +
+      '<li>Saldo minus? Aset disita negara 50%. Habis aset dan masih minus: Bangkrut.</li></ul>';
+  }
+  return '<h4>Tujuan</h4><ul><li>Jadi pemain terakhir yang belum bangkrut: <b>WNI Seumur Hidup</b>.</li></ul>' +
+    '<h4>Setup & Gajian</h4><ul><li>Setiap pemain mulai dengan Bansos ' + fmt(C.START_CASH) + '.</li><li>Tiap lewat atau berhenti di START: gajian ' + fmt(C.SALARY) + ', lalu langsung dapat kesempatan bangun/upgrade rumah (tiap tanah naik 1 tingkat per gajian).</li></ul>' +
+    '<h4>Tanah, Rumah & Sewa</h4><ul><li>Mendarat di tanah kosong: boleh beli.</li><li>Lawan yang mendarat wajib bayar sewa. Sewa naik berlipat: tanah kosong, 1–4 rumah, sampai Apartemen.</li><li>Punya satu wilayah lengkap: sewa tanah kosong jadi 2x.</li><li>Jalan Tol bisa dibeli. Tarif tol ' + fmt(C.TOL_BASE) + ' dan naik 2x untuk tiap ruas tol tambahan milik pemilik yang sama.</li></ul>' +
+    '<h4>Petak Khas +62</h4><ul><li><b>Tilang</b>: bayar denda ' + fmt(C.TILANG_FINE) + ' atau langsung masuk Lapas.</li><li><b>Pungli</b>: bayar uang keamanan ' + fmt(C.PUNGLI_FEE) + ', atau tolak dengan risiko 50% masuk Lapas.</li><li><b>Pengadilan</b>: dadu nasib 1–2 denda ' + fmt(C.COURT_FINE) + ', 3–4 bebas, 5–6 kompensasi ' + fmt(C.COURT_REWARD) + '.</li><li><b>Pajak Tahunan</b>: 10% kekayaan (min Rp500.000, maks Rp2.000.000).</li><li><b>Kartu Takdir & Musibah</b>: ' + E.TAKDIR.length + ' + ' + E.MUSIBAH.length + ' kartu satir, termasuk Kartu Bebas Lapas.</li></ul>' +
+    '<h4>Dadu & Lapas</h4><ul><li>Dadu kembar: jalan lagi. Kembar 3x berturut-turut: langsung masuk Lapas.</li><li>Keluar Lapas: bayar tebusan ' + fmt(C.JAIL_FINE) + ', pakai Kartu Bebas Lapas, atau lempar dadu kembar. Gagal 3 giliran: wajib bayar tebusan lalu jalan.</li></ul>' +
+    '<h4>Sita & Bangkrut</h4><ul><li>Kalau saldo minus saat bayar sewa/denda/pajak, aset otomatis disita negara dan dilelang 50% dari nilainya (dari yang termurah) untuk menutup utang.</li><li>Aset habis dan saldo tetap minus: Bangkrut, keluar dari permainan.</li></ul>' +
+    '<h4>Online</h4><ul><li>Kalau koneksi pemain putus, pionnya dimainkan autopilot sampai ia masuk lagi dengan kode room yang sama.</li></ul>';
+}
+function openRules() {
+  openModal('rules', '<div class="sh-head"><h2>Aturan WNI Simulator</h2><button class="x" data-close aria-label="Tutup">×</button></div><div class="sh-body rules">' + rulesHTML(false) + '</div>');
+}
+
+function showWinner(s, force) {
+  if (App.shownWinner && !force) return;
+  App.shownWinner = true;
+  const w = s.players.find((p) => p.id === s.winner);
+  const ranked = s.players.slice().sort((a, b) => (a.bankrupt - b.bankrupt) || (E.worthOf(s, b) - E.worthOf(s, a)));
+  let h = '<div class="sh-head"><h2>Permainan Selesai</h2><button class="x" data-close aria-label="Tutup">×</button></div><div class="sh-body winner">';
+  if (w) h += '<div class="av" style="--pc:' + w.color + '">' + w.avatar + '</div><div class="crown">WNI Seumur Hidup</div><p><b>' + esc(w.name) + '</b> bertahan dari pungli, tilang, dan pertanyaan "kapan nikah?" selama ' + s.round + ' putaran.</p>';
+  h += '<ol class="rank">' + ranked.map((p, i) => '<li><span>' + (i + 1) + '. ' + p.avatar + ' ' + esc(p.name) + '</span><span>' + (p.bankrupt ? 'Bangkrut' : fmt(E.worthOf(s, p))) + '</span></li>').join('') + '</ol>';
+  h += '<div class="row" style="justify-content:center">' + (isHost() ? '<button class="btn primary" id="wRestart" type="button">Main Lagi</button>' : '<span class="note">Menunggu host memulai lagi...</span>') + '<button class="btn" id="wHome" type="button">Ke Beranda</button></div></div>';
+  openModal('winner', h);
+  const r = $('#wRestart'); if (r) r.onclick = () => { closeModal(); cmd('restart'); };
+  $('#wHome').onclick = goHome;
+}
+
+// ---------------------------------------------------------------- mulai
+initHome();
+showScreen('home');
+const savedRoom = store.sget('wni_room');
+if (hasIO && savedRoom) joinRoom(savedRoom, true);
+})();
+</script>
+</body>
+</html>
